@@ -65,6 +65,11 @@
   * {
     @apply border-border outline-ring/50;
   }
+  /* Grid items default to min-width:auto, which lets long content widen the track past the
+     viewport on phones. Utilities (e.g. min-w-max) still override this. */
+  .grid > * {
+    min-width: 0;
+  }
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "cv11", "ss01";

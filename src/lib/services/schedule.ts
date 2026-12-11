@@ -95,7 +95,17 @@ export async function leagueConflicts(supabase: DB, leagueId: string, tz = "Asia
 export async function autoScheduleCompetition(
   supabase: DB,
   competitionId: string,
-  input: { startDate: string; endDate: string; courtIds?: string[]; onlyUnscheduled?: boolean; tz?: string },
+  input: {
+    startDate: string;
+    endDate: string;
+    courtIds?: string[];
+    onlyUnscheduled?: boolean;
+    tz?: string;
+    /** Restrict play to these weekdays (0 = Sunday … 6 = Saturday). Default: every day. */
+    weekdays?: number[];
+    /** League-style scheduling: each round gets its own play date (round 1 on the first date, …). */
+    roundPerDate?: boolean;
+  },
 ): Promise<ServiceResult<{ scheduled: number; unscheduled: number }>> {
   const { data: comp } = await supabase.from("competitions").select("*").eq("id", competitionId).single();
   if (!comp) return { ok: false, error: "Competition not found" };
@@ -110,11 +120,37 @@ export async function autoScheduleCompetition(
     .map((c) => ({ ...c, dates: c.dates.filter((d) => d >= input.startDate && d <= input.endDate) }));
   if (!courts.length) return { ok: false, error: "No courts are available for this sport. Add courts under Venues first." };
 
-  const result = autoSchedule(
-    mine.map((m) => ({ ...m, scheduledAt: null, courtId: null, durationMinutes: rules.matchMinutes ?? m.durationMinutes })),
-    others,
-    { courts, gapMinutes: rules.gapMinutes ?? 10, minRestMinutes: rules.restMinutes ?? 30, tzOffsetMinutes: tzOffsetMinutes(input.tz) },
-  );
+  const weekdayOk = (d: string) => !input.weekdays?.length || input.weekdays.includes(new Date(d + "T00:00:00Z").getUTCDay());
+  const playCourts = courts.map((c) => ({ ...c, dates: c.dates.filter(weekdayOk) }));
+  const engineOpts = { gapMinutes: rules.gapMinutes ?? 10, minRestMinutes: rules.restMinutes ?? 30, tzOffsetMinutes: tzOffsetMinutes(input.tz) };
+  const prepared = mine.map((m) => ({ ...m, scheduledAt: null, courtId: null, durationMinutes: rules.matchMinutes ?? m.durationMinutes }));
+
+  let result: { assignments: { matchId: string; scheduledAt: string; courtId: string }[]; unscheduled: string[] };
+  if (input.roundPerDate) {
+    // one play date per round; a round that does not fit spills onto the next date
+    const dates = [...new Set(playCourts.flatMap((c) => c.dates))].sort();
+    const rounds = [...new Set(prepared.map((m) => m.priority ?? 0))].sort((a, b) => a - b);
+    result = { assignments: [], unscheduled: [] };
+    const booked: SchedMatch[] = [...others];
+    let di = 0;
+    for (const r of rounds) {
+      let pending = prepared.filter((m) => (m.priority ?? 0) === r);
+      while (pending.length && di < dates.length) {
+        const day = playCourts.map((c) => ({ ...c, dates: c.dates.includes(dates[di]) ? [dates[di]] : [] })).filter((c) => c.dates.length);
+        const part = autoSchedule(pending, booked, { ...engineOpts, courts: day });
+        for (const a of part.assignments) {
+          result.assignments.push(a);
+          const m = pending.find((x) => x.id === a.matchId)!;
+          booked.push({ ...m, scheduledAt: a.scheduledAt, courtId: a.courtId });
+        }
+        pending = pending.filter((m) => part.unscheduled.includes(m.id));
+        di++;
+      }
+      result.unscheduled.push(...pending.map((m) => m.id));
+    }
+  } else {
+    result = autoSchedule(prepared, others, { ...engineOpts, courts: playCourts });
+  }
   for (const a of result.assignments) {
     const { error } = await supabase
       .from("matches")

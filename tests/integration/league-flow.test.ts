@@ -4,7 +4,7 @@
  * live scoring with locks/versions → authorized finalization → standings → privacy rules.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { admin, anon, makeUser, must, uniq, type DB } from "./helpers";
+import { admin, anon, makeUser, must, uniq } from "./helpers";
 import { addEvent, finalizeMatch, loadScoringContext, recordForfeit, voidEvent, correctResult } from "@/lib/services/scoring";
 import { generateFixtures } from "@/lib/services/fixtures";
 import { buildStandings } from "@/lib/data/competition";
@@ -12,7 +12,7 @@ import { buildStandings } from "@/lib/data/competition";
 type U = Awaited<ReturnType<typeof makeUser>>;
 let owner: U, captainA: U, captainB: U, scorer: U, referee: U, playerUser: U, outsider: U;
 let leagueId: string, compId: string, sportId: string, ruleId: string, waiverId: string;
-let teamA: string, teamB: string, entrantA: string, entrantB: string;
+let teamA: string, entrantA: string, entrantB: string;
 const playersA: string[] = [];
 const playersB: string[] = [];
 
@@ -89,7 +89,7 @@ describe("registration", () => {
         must(await cap.client.from("entrant_players").insert({ entrant_id: entrant.id, player_id: p.id, league_id: leagueId, organization_id: leagueId, competition_id: compId }));
         list.push(p.id);
       }
-      if (cap === captainA) { teamA = team.id; entrantA = entrant.id; } else { teamB = team.id; entrantB = entrant.id; }
+      if (cap === captainA) { teamA = team.id; entrantA = entrant.id; } else { entrantB = entrant.id; }
     }
   });
 

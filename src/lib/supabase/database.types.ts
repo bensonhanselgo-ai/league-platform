@@ -1553,6 +1553,9 @@ isOneToOne: false
               "clearance": Json,"player_id": string,"player_name": string
             }[]
                            },
+"try_uuid":
+{ Args: { "p": string }; Returns: string
+                           },
 "unplace_entrant":
 { Args: { "p_entrant": string,"p_match": string,"p_slot": number }; Returns: undefined
                            },
