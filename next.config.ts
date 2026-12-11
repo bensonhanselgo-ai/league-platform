@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
+// Cache Components is intentionally off: nearly every route reads the Supabase session cookie and
+// renders per-user, permission-scoped data, so standard dynamic rendering is the simpler, correct model.
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {
@@ -11,6 +10,15 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  images: {
+    remotePatterns: [
+      { protocol: "http", hostname: "127.0.0.1" },
+      { protocol: "https", hostname: "*.supabase.co" },
+    ],
+  },
+  experimental: {
+    serverActions: { bodySizeLimit: "4mb" },
   },
 };
 
